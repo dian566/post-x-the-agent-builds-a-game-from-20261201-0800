@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake — built from one prompt</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: #0d1117; color: #e6edf3;
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 2px; }
+  h1 span { color: #c41c83; }
+  .hud {
+    display: flex; gap: 28px; font-size: 15px; color: #9aa7b4;
+  }
+  .hud b { color: #e6edf3; }
+  canvas {
+    background: #161b22; border: 2px solid #30363d; border-radius: 10px;
+    width: min(92vw, 800px); height: auto; image-rendering: pixelated;
+  }
+  .hint { font-size: 13px; color: #7d8590; text-align: center; line-height: 1.7; }
+  .hint kbd {
+    background: #21262d; border: 1px solid #30363d; border-bottom-width: 2px;
+    border-radius: 5px; padding: 1px 7px; font-family: inherit;
+  }
+  .over { color: #ff7b72; font-weight: bold; min-height: 1.2em; }
+  a { color: #c41c83; }
+</style>
+</head>
+<body>
+  <h1>SNAKE <span>// one prompt, one game</span></h1>
+  <div class="hud">
+    <div>Score <b id="score">0</b></div>
+    <div>Eaten <b id="eaten">0</b></div>
+    <div>Best <b id="best">0</b></div>
+  </div>
+  <canvas id="game" width="800" height="560"></canvas>
+  <div class="over" id="over"></div>
+  <div class="hint">
+    <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> or
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to steer &nbsp;·&nbsp;
+    <kbd>Space</kbd> autopilot demo &nbsp;·&nbsp; <kbd>R</kbd> restart<br>
+    Built by an AI agent from a single prompt — see
+    <a href="https://make.fun">make.fun</a>
+  </div>
+<script src="snake.js"></script>
+<script>
+(function () {
+  'use strict';
+  const CELL = 40; // 800 / 20 cols, 560 / 14 rows
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const eatenEl = document.getElementById('eaten');
+  const bestEl = document.getElementById('best');
+  const overEl = document.getElementById('over');
+
+  let game = createGame((Math.random() * 1e9) | 0);
+  let best = +(localStorage.getItem('snake-best') || 0);
+  let demo = false;
+  let timer = null;
+  bestEl.textContent = best;
+
+  function draw() {
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // faint grid
+    ctx.strokeStyle = '#1d2530';
+    ctx.lineWidth = 1;
+    for (let x = 1; x < COLS; x++) {
+      ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, canvas.height); ctx.stroke();
+    }
+    for (let y = 1; y < ROWS; y++) {
+      ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(canvas.width, y * CELL); ctx.stroke();
+    }
+    // food: make.fun magenta, pulsing
+    const pulse = 13 + Math.sin(Date.now() / 180) * 3;
+    ctx.fillStyle = '#c41c83';
+    ctx.beginPath();
+    ctx.arc(game.food.x * CELL + CELL / 2, game.food.y * CELL + CELL / 2, pulse, 0, Math.PI * 2);
+    ctx.fill();
+    // snake: head bright, body green
+    game.snake.forEach(function (seg, i) {
+      ctx.fillStyle = i === 0 ? '#7ee787' : '#3fb950';
+      const pad = i === 0 ? 2 : 4;
+      ctx.beginPath();
+      ctx.roundRect(seg.x * CELL + pad, seg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2, 8);
+      ctx.fill();
+    });
+    scoreEl.textContent = game.score;
+    eatenEl.textContent = game.eaten;
+  }
+
+  function tick() {
+    if (demo) autopilot(game);
+    step(game);
+    draw();
+    if (!game.alive) {
+      clearInterval(timer);
+      timer = null;
+      overEl.textContent = 'Game over — score ' + game.score + '. Press R to play again.';
+      if (game.score > best) {
+        best = game.score;
+        localStorage.setItem('snake-best', String(best));
+        bestEl.textContent = best;
+      }
+    }
+  }
+
+  function restart() {
+    clearInterval(timer);
+    game = createGame((Math.random() * 1e9) | 0);
+    overEl.textContent = '';
+    draw();
+    timer = setInterval(tick, 125);
+  }
+
+  const keys = {
+    ArrowLeft: [-1, 0], KeyA: [-1, 0],
+    ArrowRight: [1, 0], KeyD: [1, 0],
+    ArrowUp: [0, -1], KeyW: [0, -1],
+    ArrowDown: [0, 1], KeyS: [0, 1],
+  };
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'KeyR') { restart(); return; }
+    if (e.code === 'Space') { e.preventDefault(); demo = !demo; return; }
+    const d = keys[e.code];
+    if (d) {
+      e.preventDefault();
+      demo = false;
+      setDirection(game, d[0], d[1]);
+    }
+  });
+
+  draw();
+  timer = setInterval(tick, 125);
+})();
+</script>
+</body>
+</html>
